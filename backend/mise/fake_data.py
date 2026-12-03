@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 
-from .models import Availability, Rules, ScheduleRequest, Skill, Staff
+from .models import Availability, Rules, ScheduleRequest, Skill, Staff, Window
 
 FIRST_NAMES = [
     "Alex", "Sam", "Jordan", "Riley", "Casey", "Morgan", "Taylor",
@@ -12,7 +12,7 @@ FIRST_NAMES = [
 ]
 
 
-def fake_staff(n: int = 10, seed: int = 0) -> list[Staff]:
+def fake_staff(n: int = 10, seed: int = 0, open_hour: int = 7, close_hour: int = 19) -> list[Staff]:
     rng = random.Random(seed)
     staff = []
     # The first few staff are core baristas, available all day on most days, so a
@@ -32,11 +32,16 @@ def fake_staff(n: int = 10, seed: int = 0) -> list[Staff]:
             days = range(7)
         else:
             days = rng.sample(range(7), k=rng.randint(3, 5))
-        availability = []
+        availability, preferred = [], []
+        likes = rng.choice([None, "morning", "afternoon"])
         for d in days:
             pattern = "all" if core else rng.choice(["all", "morning", "afternoon"])
-            start, end = {"all": (7, 19), "morning": (7, 14), "afternoon": (12, 19)}[pattern]
+            start, end = {"all": (open_hour, close_hour), "morning": (open_hour, 14), "afternoon": (12, close_hour)}[pattern]
             availability.append(Availability(day=d, start=start, end=end))
+            if likes == "morning" and start < 14:
+                preferred.append(Window(day=d, start=start, end=min(end, 15)))
+            elif likes == "afternoon" and end > 12:
+                preferred.append(Window(day=d, start=max(start, 11), end=end))
         staff.append(
             Staff(
                 id=f"s{i + 1}",
@@ -45,6 +50,7 @@ def fake_staff(n: int = 10, seed: int = 0) -> list[Staff]:
                 hourly_wage=round(rng.uniform(16, 22), 2),
                 max_hours_per_week=40 if full_time else rng.choice([16, 20, 24]),
                 availability=availability,
+                preferred=preferred,
             )
         )
     return staff
