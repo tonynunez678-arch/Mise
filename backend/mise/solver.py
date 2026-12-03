@@ -144,7 +144,12 @@ def build_schedule(req: ScheduleRequest) -> ScheduleResult:
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = rules.solver_time_limit_s
-    solver.parameters.num_workers = 8
+    solver.parameters.num_workers = rules.solver_workers
+    solver.parameters.random_seed = 0
+    if rules.deterministic:
+        solver.parameters.interleave_search = True
+        solver.parameters.max_deterministic_time = rules.solver_time_limit_s
+        solver.parameters.max_time_in_seconds = rules.solver_time_limit_s * 6
     t0 = time.perf_counter()
     status = solver.solve(model)
     elapsed = time.perf_counter() - t0

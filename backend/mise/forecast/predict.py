@@ -47,7 +47,7 @@ def forecast_week(
     if start is None:
         start = week_start(pd.Series([last + pd.Timedelta(days=1)])).iloc[0]
     start = pd.Timestamp(start).normalize()
-    if start.dayofweek != 0:
+    if start.day_of_week != 0:
         raise ValueError("week must start on a Monday")
 
     open_hour, close_hour = store_hours(history, store)
@@ -78,7 +78,7 @@ def forecast_week(
     n_hours = close_hour - open_hour
     orders = np.zeros((7, n_hours))
     for _, r in week.iterrows():
-        orders[r["timestamp"].dayofweek, r["timestamp"].hour - open_hour] = r["pred"]
+        orders[r["timestamp"].day_of_week, r["timestamp"].hour - open_hour] = r["pred"]
     staff = orders_to_staff(orders, orders_per_staff, min_staff)
 
     return WeekForecast(

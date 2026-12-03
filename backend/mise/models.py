@@ -78,6 +78,9 @@ class Rules(BaseModel):
     # Optional weekly labor budget in dollars (soft: going over is penalised).
     labor_budget: float | None = None
     solver_time_limit_s: float = 10.0
+    solver_workers: int = Field(default=8, ge=1)
+    # Reproducible results (same input -> same schedule), at some cost in speed.
+    deterministic: bool = False
 
     # Soft-goal weights (higher = matters more). Units: roughly "dollars of labor".
     understaff_penalty: int = 1000

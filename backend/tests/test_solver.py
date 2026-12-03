@@ -68,7 +68,32 @@ def test_long_shift_has_unpaid_break():
 
 def test_api_roundtrip():
     client = TestClient(app)
-    req = client.get("/demo/request").json()
-    res = client.post("/schedule", json=req)
+    req = client.get("/api/demo/request").json()
+    res = client.post("/api/schedule", json=req)
     assert res.status_code == 200
     assert res.json()["status"] in ("OPTIMAL", "FEASIBLE")
+
+
+def test_api_forecast_schedule_and_evaluate():
+    client = TestClient(app)
+    stores = client.get("/api/stores").json()
+    assert {s["name"] for s in stores} == {"Astoria", "Hell's Kitchen", "Lower Manhattan"}
+
+    fc = client.get("/api/forecast/Astoria").json()
+    assert fc["week_start"] == "2023-06-26"
+
+    req = client.get("/api/demo/request", params={"store": "Astoria"}).json()
+    result = client.post("/api/schedule", json=req).json()
+    assert result["status"] in ("OPTIMAL", "FEASIBLE")
+    assert result["labor_pct_of_sales"] is not None
+
+    # Manager drags a shift outside opening hours -> the evaluate endpoint flags it.
+    shifts = result["shifts"]
+    shifts[0] = {**shifts[0], "start": 1, "end": 5}
+    checked = client.post("/api/evaluate", json={"request": req, "shifts": shifts}).json()
+    assert any(v["rule"] == "opening_hours" for v in checked["violations"])
+
+
+def test_api_unknown_store():
+    client = TestClient(app)
+    assert client.get("/api/forecast/Nowhere").status_code == 400

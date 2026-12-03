@@ -46,7 +46,7 @@ def test_lightgbm_beats_baseline(feats):
 def test_forecast_week_shape(hourly):
     fc = forecast_week("Astoria", history=hourly)
     hours = fc.close_hour - fc.open_hour
-    assert fc.week_start.dayofweek == 0
+    assert fc.week_start.day_of_week == 0
     assert np.array(fc.orders).shape == (7, hours)
     assert np.array(fc.staff_needed).min() >= 1
 
