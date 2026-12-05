@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -67,8 +67,9 @@ class ForecastOut(BaseModel):
     week_start: str
     open_hour: int
     close_hour: int
-    orders: list[list[float]]
-    revenue: list[list[float]]
+    # None for stores whose staffing is entered by hand (no sales history to forecast from).
+    orders: list[list[float]] | None
+    revenue: list[list[float]] | None
     staff_needed: list[list[int]]
     actual_orders: list[list[float]] | None = None
     actual_staff_needed: list[list[int]] | None = None
@@ -105,10 +106,42 @@ def list_stores(db: Session = DB):
     return repo.list_stores(db)
 
 
+@app.post("/api/stores", response_model=repo.StoreOut, status_code=201)
+def create_store(data: repo.StoreIn, db: Session = DB):
+    """Add a store without sales history; its staffing per hour is entered by hand."""
+    return repo.create_store(db, data)
+
+
+@app.put("/api/stores/{store_id}", response_model=repo.StoreOut)
+def update_store(store_id: int, data: repo.StoreUpdate, db: Session = DB):
+    return repo.update_store(db, store_id, data)
+
+
+@app.delete("/api/stores/{store_id}", status_code=204)
+def delete_store(store_id: int, db: Session = DB):
+    repo.delete_store(db, store_id)
+
+
+def _this_monday() -> date:
+    today = date.today()
+    return today - timedelta(days=today.weekday())
+
+
+def _manual_week(week_start: date | None) -> date:
+    """Default for hand-staffed stores: next week, the one a manager is planning."""
+    week = week_start or _this_monday() + timedelta(weeks=1)
+    if week.weekday() != 0:
+        raise HTTPException(status_code=400, detail="week must start on a Monday")
+    return week
+
+
 @app.get("/api/stores/{store_id}/weeks", response_model=list[WeekOut])
 def weeks(store_id: int, db: Session = DB):
     """Weeks that can be forecast and scheduled, oldest first."""
     store = repo.get_store(db, store_id)
+    if store.demand_mode == "manual":
+        this_monday = _this_monday()
+        return [WeekOut(week_start=this_monday + timedelta(weeks=i), has_actuals=False) for i in range(8)]
     h = history()
     h = h[h["store"] == store.name]
     days = set(h["timestamp"].dt.normalize())
@@ -124,6 +157,10 @@ def forecast(store_id: int, week_start: date | None = None, orders_per_staff: fl
              db: Session = DB):
     """Hourly orders, sales and staff needed for a Monday-Sunday week (`weather=true` adds weather features)."""
     store = repo.get_store(db, store_id)
+    if store.demand_mode == "manual":
+        return ForecastOut(store=store.name, week_start=_manual_week(week_start).isoformat(),
+                           open_hour=store.open_hour, close_hour=store.close_hour,
+                           orders=None, revenue=None, staff_needed=store.manual_demand)
     fc = _forecast(store.name, week_start, orders_per_staff, weather)
     return ForecastOut(**{**fc.__dict__, "week_start": fc.week_start.date().isoformat()})
 
@@ -131,8 +168,11 @@ def forecast(store_id: int, week_start: date | None = None, orders_per_staff: fl
 @app.get("/api/stores/{store_id}/request", response_model=ScheduleRequest)
 def store_request(store_id: int, week_start: date | None = None, orders_per_staff: float = 20, weather: bool = False,
                   db: Session = DB):
-    """A ready-to-solve request: this store's team plus forecast demand for the week."""
+    """A ready-to-solve request: this store's team plus forecast (or hand-entered) demand for the week."""
     store = repo.get_store(db, store_id)
+    if store.demand_mode == "manual":
+        _manual_week(week_start)
+        return repo.schedule_request(db, store_id, demand=store.manual_demand)
     fc = _forecast(store.name, week_start, orders_per_staff, weather)
     return repo.schedule_request(
         db, store_id, demand=fc.staff_needed, forecast_orders=fc.orders, forecast_revenue=fc.revenue

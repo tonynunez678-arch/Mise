@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import SchedulePage from "./pages/SchedulePage";
 import StaffPage from "./pages/StaffPage";
+import StorePage from "./pages/StorePage";
 import TeamPage from "./pages/TeamPage";
 import type { Store } from "./types";
 
-type Route = "schedule" | "team" | "me";
+type Route = "schedule" | "team" | "store" | "me";
 const ROUTES: { id: Route; label: string }[] = [
   { id: "schedule", label: "Schedule" },
   { id: "team", label: "Team" },
+  { id: "store", label: "Store" },
   { id: "me", label: "Staff view" },
 ];
 
@@ -41,6 +43,7 @@ export default function App() {
 
   const store = stores.find((s) => s.id === storeId) ?? null;
   const refreshStores = () => api.stores().then(setStores).catch(() => {});
+  const ADD = "add";
 
   return (
     <div className="app">
@@ -54,7 +57,10 @@ export default function App() {
             Store
             <select
               value={storeId ?? ""}
-              onChange={(e) => setStoreId(Number(e.target.value))}
+              onChange={(e) => {
+                if (e.target.value === ADD) window.location.hash = "#/store";
+                else setStoreId(Number(e.target.value));
+              }}
               disabled={!stores.length}
             >
               {stores.map((s) => (
@@ -62,6 +68,7 @@ export default function App() {
                   {s.name}
                 </option>
               ))}
+              <option value={ADD}>+ Add a store…</option>
             </select>
           </label>
         </div>
@@ -79,6 +86,23 @@ export default function App() {
       {error && <p className="pill error">{error}</p>}
       {store && route === "schedule" && <SchedulePage key={store.id} store={store} />}
       {store && route === "team" && <TeamPage key={store.id} store={store} onChanged={refreshStores} />}
+      {store && route === "store" && (
+        <StorePage
+          key={store.id}
+          store={store}
+          onChanged={refreshStores}
+          onCreated={(created) => {
+            setStores((all) => [...all, created]);
+            setStoreId(created.id);
+          }}
+          onDeleted={() => {
+            api.stores().then((all) => {
+              setStores(all);
+              setStoreId(all[0]?.id ?? null);
+            });
+          }}
+        />
+      )}
       {store && route === "me" && <StaffPage key={store.id} store={store} />}
     </div>
   );

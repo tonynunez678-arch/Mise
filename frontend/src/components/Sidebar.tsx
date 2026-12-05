@@ -24,10 +24,11 @@ export default function Sidebar({ request, result, colors, edited }: Props) {
         </div>
         <div className="stats">
           <Stat label="Labor cost" value={money(result.labor_cost)} />
-          <Stat
-            label="Of forecast sales"
-            value={result.labor_pct_of_sales != null ? `${(result.labor_pct_of_sales * 100).toFixed(1)}%` : "–"}
-          />
+          {result.labor_pct_of_sales != null ? (
+            <Stat label="Of forecast sales" value={`${(result.labor_pct_of_sales * 100).toFixed(1)}%`} />
+          ) : (
+            <Stat label="Staff-hours" value={String(Object.values(result.hours_by_staff).reduce((a, b) => a + b, 0))} />
+          )}
           <Stat label="Short staff-hours" value={String(result.understaffed_hours)} tone={result.understaffed_hours ? "bad" : "good"} />
           <Stat label="Extra staff-hours" value={String(result.overstaffed_hours)} />
         </div>

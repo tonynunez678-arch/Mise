@@ -201,9 +201,12 @@ export default function SchedulePage({ store }: { store: Store }) {
               }}
             >
               {weeks.length === 0 && weekStart && <option value={weekStart}>{weekLabel(weekStart)}</option>}
-              {[...weeks].reverse().map((w, i) => (
+              {(store.demand_mode === "manual" ? weeks : [...weeks].reverse()).map((w, i) => (
                 <option key={w.week_start} value={w.week_start}>
-                  {weekLabel(w.week_start)}{i === 0 ? " (latest)" : ""}
+                  {weekLabel(w.week_start)}
+                  {store.demand_mode === "manual"
+                    ? i === 0 ? " (this week)" : i === 1 ? " (next week)" : ""
+                    : i === 0 ? " (latest)" : ""}
                 </option>
               ))}
               {weekStart && weeks.length > 0 && !weeks.some((w) => w.week_start === weekStart) && (

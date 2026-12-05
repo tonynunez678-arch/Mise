@@ -74,6 +74,17 @@ export interface Store {
   open_hour: number;
   close_hour: number;
   staff_count: number;
+  /** "forecast" = staffing from the sales forecast; "manual" = entered by hand */
+  demand_mode: "forecast" | "manual";
+  manual_demand: number[][] | null;
+}
+
+export interface StoreIn {
+  name: string;
+  open_hour: number;
+  close_hour: number;
+  demand?: number[][];
+  sample_team: boolean;
 }
 
 export interface StaffOut extends Staff {
@@ -106,8 +117,8 @@ export interface Forecast {
   week_start: string;
   open_hour: number;
   close_hour: number;
-  orders: number[][];
-  revenue: number[][];
+  orders: number[][] | null;
+  revenue: number[][] | null;
   staff_needed: number[][];
   actual_orders: number[][] | null;
   actual_staff_needed: number[][] | null;

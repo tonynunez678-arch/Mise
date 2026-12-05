@@ -28,8 +28,14 @@ class StoreRow(Base):
     name: Mapped[str] = mapped_column(String(120), unique=True)
     open_hour: Mapped[int] = mapped_column(Integer)
     close_hour: Mapped[int] = mapped_column(Integer)
+    # "forecast": demand comes from the sales forecast (stores in the dataset).
+    # "manual": the manager enters staff needed per hour for a typical week.
+    demand_mode: Mapped[str] = mapped_column(String(20), default="forecast", server_default="forecast")
+    manual_demand: Mapped[list[list[int]] | None] = mapped_column(JSON, nullable=True)
 
-    staff: Mapped[list[StaffRow]] = relationship(back_populates="store", order_by="StaffRow.created_at")
+    staff: Mapped[list[StaffRow]] = relationship(
+        back_populates="store", order_by="StaffRow.created_at", passive_deletes=True
+    )
 
 
 class StaffRow(Base):

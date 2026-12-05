@@ -83,8 +83,10 @@ Postgres via SQLAlchemy, with Alembic migrations (SQLite for quick local runs an
 
 ### Web app ([`frontend`](frontend))
 React + TypeScript + FullCalendar, with three tabs:
-- **Schedule (manager):** drag or resize shifts, and each edit is re-checked, with broken rules shown in red. Also: coverage grid, **call in sick and re-solve**, save/publish/open saved weeks, an optional weather-aware forecast, and the swap-request inbox.
+- **Schedule (manager):** pick any week, then drag or resize shifts; each edit is re-checked, with broken rules shown in red. Also: coverage grid, **call in sick and re-solve**, save/publish/open saved weeks, an optional weather-aware forecast, and the swap-request inbox.
+- **Past weeks:** any of the 20 weeks from Feb 13 to Jun 26, 2023 can be scheduled, each forecast using only earlier data. For complete past weeks, the coverage grid can switch to **what actually happened**, showing how many staff-hours that schedule would have been short or over against real sales.
 - **Team (manager):** add and edit staff, skills, wages, hour limits, and a click-and-drag weekly availability grid.
+- **Store (manager):** add a new cafe that has no sales history. You set its hours and type how many staff it needs each hour of a typical week, with shortcuts such as "copy Monday to Tue–Fri". Mise then schedules real upcoming weeks for it with all the same rules. New stores can start with a sample team and can be deleted. The 3 dataset stores keep their forecast.
 - **Staff view (phone-friendly):** my shifts, give a shift away, take open shifts, track my requests, and edit my availability. It's in demo mode: you pick a name instead of logging in.
 
 ## Quick start
@@ -116,15 +118,18 @@ cd backend
 python -m mise              # solve a generated cafe's week and print it
 python -m mise.forecast --weather   # forecast backtest -> reports/forecast_backtest.md
 python -m mise.simulate     # staffing simulation -> reports/staffing_simulation.md (~30s)
-pytest                      # 42 tests (set MISE_TEST_DATABASE_URL to run them on Postgres)
+pytest                      # 47 tests (set MISE_TEST_DATABASE_URL to run them on Postgres)
 ```
 
 ## API
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/stores` | Stores with opening hours and team size |
-| GET | `/api/stores/{id}/forecast` | Hourly orders, sales and staff needed for a week (`?week_start=` a Monday, `?weather=true`) |
+| GET | `/api/stores` | Stores with opening hours, team size and where their staffing comes from |
+| POST | `/api/stores` | Add a store with hand-entered staffing (optional sample team) |
+| PUT, DELETE | `/api/stores/{id}` | Edit a hand-staffed store's name, hours and staffing grid, or delete it |
+| GET | `/api/stores/{id}/weeks` | Weeks that can be scheduled (and whether real sales exist to compare) |
+| GET | `/api/stores/{id}/forecast` | Hourly orders, sales and staff needed for a week (`?week_start=` a Monday, `?weather=true`), plus actual sales for past weeks |
 | GET | `/api/stores/{id}/request` | A ready-to-solve request: the store's team plus forecast demand |
 | POST | `/api/schedule` | Build the best schedule (include `previous` to re-solve with minimal changes) |
 | POST | `/api/evaluate` | Check a hand-edited schedule: violations, cost, coverage |
@@ -156,7 +161,7 @@ backend/mise/
   swaps.py          staff self-service and shift swaps
   api.py            FastAPI app (also serves the built frontend)
 backend/tests/      rule checks, forecast leakage checks, re-solve, persistence, swaps, API
-frontend/src/       React app (pages/: Schedule, Team, Staff view)
+frontend/src/       React app (pages/: Schedule, Team, Store, Staff view)
 data/               hourly sales totals (Maven Analytics) and NYC weather (Open-Meteo)
 reports/            generated backtest and simulation reports
 scripts/            rebuild data/hourly_orders.csv from the raw transactions
@@ -172,6 +177,8 @@ scripts/            rebuild data/hourly_orders.csv from the raw transactions
 - [x] Postgres persistence for staff, availability and saved schedules
 - [x] Staff view: my shifts, availability, rule-checked shift swaps with manager approval
 - [x] Weather features evaluated in the backtest (no gain on this dataset)
+- [x] Week picker with forecast-vs-actual comparison for past weeks
+- [x] New stores with hand-entered staffing
 - [ ] Demo GIF and live deployment
 - [ ] Logins (manager vs. staff roles)
 - [ ] "Kaizen loop": weekly retrain and forecast-vs-actual tracking
