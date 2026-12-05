@@ -97,5 +97,27 @@ def test_api_weather_forecast(client, stores):
     assert wx["orders"] != plain["orders"]
 
 
+def test_api_weeks_and_actuals(client, stores):
+    sid = stores["Astoria"]["id"]
+    weeks = client.get(f"/api/stores/{sid}/weeks").json()
+    assert weeks[0]["week_start"] == "2023-02-13" and weeks[-1]["week_start"] == "2023-06-26"
+    assert len(weeks) == 20
+    assert weeks[0]["has_actuals"] and not weeks[-1]["has_actuals"]  # data ends on a Friday
+
+    past = client.get(f"/api/stores/{sid}/forecast", params={"week_start": "2023-04-10"}).json()
+    assert past["week_start"] == "2023-04-10"
+    assert len(past["actual_orders"]) == 7 and past["actual_staff_needed"]
+    assert past["actual_orders"] != past["orders"]
+
+    req = client.get(f"/api/stores/{sid}/request", params={"week_start": "2023-04-10"}).json()
+    assert client.post("/api/schedule", json=req).json()["status"] in ("OPTIMAL", "FEASIBLE")
+
+    latest = client.get(f"/api/stores/{sid}/forecast").json()
+    assert latest["actual_orders"] is None
+
+    assert client.get(f"/api/stores/{sid}/forecast", params={"week_start": "2023-01-30"}).status_code == 400
+    assert client.get(f"/api/stores/{sid}/forecast", params={"week_start": "2023-04-11"}).status_code == 400
+
+
 def test_api_unknown_store(client):
     assert client.get("/api/stores/9999/forecast").status_code == 404

@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+import pandas as pd
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -19,8 +20,9 @@ from .evaluate import evaluate
 from .explain import explain
 from .fake_data import fake_request
 from .forecast.data import load_weather
+from .forecast.predict import available_weeks
 from .models import ScheduleRequest, ScheduleResult, Shift, Window
-from .pipeline import cached_forecast, stores as dataset_stores
+from .pipeline import cached_forecast, history, stores as dataset_stores
 from .solver import build_schedule
 
 
@@ -68,6 +70,13 @@ class ForecastOut(BaseModel):
     orders: list[list[float]]
     revenue: list[list[float]]
     staff_needed: list[list[int]]
+    actual_orders: list[list[float]] | None = None
+    actual_staff_needed: list[list[int]] | None = None
+
+
+class WeekOut(BaseModel):
+    week_start: date
+    has_actuals: bool  # the whole week is in the sales data, so it can be compared
 
 
 class EvaluateIn(BaseModel):
@@ -94,6 +103,20 @@ def health() -> dict:
 @app.get("/api/stores", response_model=list[repo.StoreOut])
 def list_stores(db: Session = DB):
     return repo.list_stores(db)
+
+
+@app.get("/api/stores/{store_id}/weeks", response_model=list[WeekOut])
+def weeks(store_id: int, db: Session = DB):
+    """Weeks that can be forecast and scheduled, oldest first."""
+    store = repo.get_store(db, store_id)
+    h = history()
+    h = h[h["store"] == store.name]
+    days = set(h["timestamp"].dt.normalize())
+    out = []
+    for w in available_weeks(h):
+        full = all(w + pd.Timedelta(days=d) in days for d in range(7))
+        out.append(WeekOut(week_start=w.date(), has_actuals=full))
+    return out
 
 
 @app.get("/api/stores/{store_id}/forecast", response_model=ForecastOut)

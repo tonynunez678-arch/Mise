@@ -6,8 +6,9 @@ import Sidebar from "../components/Sidebar";
 import ShiftPanel from "../components/ShiftPanel";
 import SwapInbox from "../components/SwapInbox";
 import { staffColors } from "../colors";
+import { weekLabel } from "../time";
 import type {
-  ScheduleRequest, ScheduleResult, ScheduleStatus, ScheduleSummary, Shift, Store,
+  ScheduleRequest, ScheduleResult, ScheduleStatus, ScheduleSummary, Shift, Store, WeekOption,
 } from "../types";
 
 export interface Selected {
@@ -40,6 +41,8 @@ export default function SchedulePage({ store }: { store: Store }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [weather, setWeather] = useState(false);
+  const [weeks, setWeeks] = useState<WeekOption[]>([]);
+  const [actual, setActual] = useState<number[][] | null>(null); // staff actually needed, past weeks only
 
   const colors = useMemo(() => staffColors(request?.staff ?? []), [request]);
 
@@ -62,22 +65,23 @@ export default function SchedulePage({ store }: { store: Store }) {
 
   const refreshList = useCallback(() => api.schedules(store.id).then(setSchedules).catch(() => {}), [store.id]);
 
-  const buildNew = useCallback(async () => {
+  const buildNew = useCallback(async (week?: string) => {
     setNotice(null);
     setSelected(null);
     await run("Forecasting demand and building the schedule…", async () => {
       const [fc, req] = await Promise.all([
-        api.forecast(store.id, undefined, weather),
-        api.request(store.id, undefined, weather),
+        api.forecast(store.id, week, weather),
+        api.request(store.id, week, weather),
       ]);
       const res = await api.schedule(req);
       setWeekStart(fc.week_start);
+      setActual(fc.actual_staff_needed);
       setRequest(req);
       setBaseline(res);
       setShifts(res.shifts);
       setEvaluation(res);
       setSaved(null);
-      setName(`Week of ${fc.week_start}`);
+      setName(`Week of ${weekLabel(fc.week_start)}`);
     });
   }, [run, store.id, weather]);
 
@@ -85,6 +89,7 @@ export default function SchedulePage({ store }: { store: Store }) {
   // so it never throws away unsaved edits.
   useEffect(() => {
     refreshList();
+    api.weeks(store.id).then(setWeeks).catch(() => {});
     buildNew();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.id]);
@@ -94,9 +99,13 @@ export default function SchedulePage({ store }: { store: Store }) {
     setSelected(null);
     await run("Opening saved schedule…", async () => {
       const s = await api.savedSchedule(id);
-      const req = await api.request(store.id, s.week_start, weather);
+      const [req, fc] = await Promise.all([
+        api.request(store.id, s.week_start, weather),
+        api.forecast(store.id, s.week_start, weather),
+      ]);
       const res = await api.evaluate(req, s.shifts);
       setWeekStart(s.week_start);
+      setActual(fc.actual_staff_needed);
       setRequest(req);
       setBaseline(res);
       setShifts(res.shifts);
@@ -181,7 +190,28 @@ export default function SchedulePage({ store }: { store: Store }) {
     <>
       <div className="toolbar card">
         <div className="toolbar-group">
-          <button type="button" className="primary" onClick={buildNew} disabled={busy !== null}>
+          <label className="inline">
+            <span className="sr-only">Week</span>
+            <select
+              value={weekStart}
+              disabled={busy !== null || !weeks.length}
+              onChange={(e) => {
+                if (unsaved && edited && !window.confirm("Switch weeks? Your unsaved edits will be lost.")) return;
+                buildNew(e.target.value);
+              }}
+            >
+              {weeks.length === 0 && weekStart && <option value={weekStart}>{weekLabel(weekStart)}</option>}
+              {[...weeks].reverse().map((w, i) => (
+                <option key={w.week_start} value={w.week_start}>
+                  {weekLabel(w.week_start)}{i === 0 ? " (latest)" : ""}
+                </option>
+              ))}
+              {weekStart && weeks.length > 0 && !weeks.some((w) => w.week_start === weekStart) && (
+                <option value={weekStart}>{weekLabel(weekStart)}</option>
+              )}
+            </select>
+          </label>
+          <button type="button" className="primary" onClick={() => buildNew(weekStart || undefined)} disabled={busy !== null}>
             Build new schedule
           </button>
           <button type="button" onClick={undo} disabled={!edited || busy !== null}>
@@ -249,7 +279,7 @@ export default function SchedulePage({ store }: { store: Store }) {
         {notice && <span className="pill ok">{notice}</span>}
         {!busy && !error && !notice && request && (
           <span className="hint">
-            Week of {weekStart} · drag or resize a shift to edit it, click one for more options
+            {weekLabel(weekStart)} · drag or resize a shift to edit it, click one for more options
           </span>
         )}
       </div>
@@ -267,7 +297,9 @@ export default function SchedulePage({ store }: { store: Store }) {
               onSelect={setSelected}
             />
           )}
-          {request && evaluation && <CoverageGrid request={request} coverage={evaluation.coverage} />}
+          {request && evaluation && (
+            <CoverageGrid key={weekStart} request={request} coverage={evaluation.coverage} actual={actual} />
+          )}
         </section>
         <aside className="side-col">
           <SwapInbox

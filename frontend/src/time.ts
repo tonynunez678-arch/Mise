@@ -39,3 +39,14 @@ export function dayLabel(weekStart: string, day: number): string {
 
 export const shiftLabel = (s: { day: number; start: number; end: number }, weekStart?: string) =>
   `${weekStart ? dayLabel(weekStart, s.day) : DAYS[s.day]} ${fmtHour(s.start)}–${fmtHour(s.end)}`;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2023-06-26" -> "Jun 26 – Jul 2, 2023" */
+export function weekLabel(weekStart: string): string {
+  const [y, m, d] = weekStart.split("-").map(Number);
+  const start = new Date(y, m - 1, d);
+  const end = new Date(y, m - 1, d + 6);
+  const fmt = (x: Date) => `${MONTHS[x.getMonth()]} ${x.getDate()}`;
+  return `${fmt(start)} – ${fmt(end)}, ${end.getFullYear()}`;
+}

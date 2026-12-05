@@ -109,6 +109,13 @@ export interface Forecast {
   orders: number[][];
   revenue: number[][];
   staff_needed: number[][];
+  actual_orders: number[][] | null;
+  actual_staff_needed: number[][] | null;
+}
+
+export interface WeekOption {
+  week_start: string;
+  has_actuals: boolean;
 }
 
 export interface MyShifts {

@@ -1,6 +1,6 @@
 import type {
   Forecast, SavedSchedule, ScheduleRequest, ScheduleResult, ScheduleStatus, ScheduleSummary,
-  MyShifts, Shift, StaffIn, StaffOut, Store, Swap, SwapCandidate, Violation, Window,
+  MyShifts, Shift, StaffIn, StaffOut, Store, Swap, SwapCandidate, Violation, WeekOption, Window,
 } from "./types";
 
 /** An API error, with rule violations when the server rejected a schedule. */
@@ -56,6 +56,7 @@ const forecastQuery = (weekStart?: string, weather = false) => {
 
 export const api = {
   stores: () => call<Store[]>("/stores"),
+  weeks: (storeId: number) => call<WeekOption[]>(`/stores/${storeId}/weeks`),
   forecast: (storeId: number, weekStart?: string, weather = false) =>
     call<Forecast>(`/stores/${storeId}/forecast${forecastQuery(weekStart, weather)}`),
   request: (storeId: number, weekStart?: string, weather = false) =>
