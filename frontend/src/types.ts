@@ -110,3 +110,36 @@ export interface Forecast {
   revenue: number[][];
   staff_needed: number[][];
 }
+
+export interface MyShifts {
+  schedule: ScheduleSummary | null;
+  shifts: Shift[];
+  hours: number;
+}
+
+export interface SwapCandidate {
+  staff_id: string;
+  name: string;
+  hours_after: number;
+  max_hours_per_week: number;
+}
+
+export type SwapStatus = "open" | "pending" | "approved" | "declined" | "cancelled";
+
+export interface Swap {
+  id: number;
+  schedule_id: number;
+  week_start: string;
+  from_staff_id: string;
+  from_name: string;
+  to_staff_id: string | null;
+  to_name: string | null;
+  day: number;
+  start: number;
+  end: number;
+  status: SwapStatus;
+  note: string | null;
+  decision_note: string | null;
+  created_at: string;
+  updated_at: string;
+}

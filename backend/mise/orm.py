@@ -83,3 +83,34 @@ class ShiftRow(Base):
     end: Mapped[int] = mapped_column(Integer)
 
     schedule: Mapped[ScheduleRow] = relationship(back_populates="shifts")
+
+
+class SwapRequestRow(Base):
+    """A request to hand a shift to a coworker.
+
+    The shift is stored by its details (not a foreign key) because editing a
+    schedule replaces its shift rows; approval re-finds the shift and fails
+    cleanly if it has changed.
+
+    status: open (offered to anyone) -> pending (a coworker will take it)
+            -> approved | declined; or cancelled by the requester.
+    """
+
+    __tablename__ = "swap_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    schedule_id: Mapped[int] = mapped_column(ForeignKey("schedules.id", ondelete="CASCADE"), index=True)
+    from_staff_id: Mapped[str] = mapped_column(ForeignKey("staff.id"), index=True)
+    to_staff_id: Mapped[str | None] = mapped_column(ForeignKey("staff.id"), nullable=True, index=True)
+    day: Mapped[int] = mapped_column(Integer)
+    start: Mapped[int] = mapped_column(Integer)
+    end: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+    schedule: Mapped[ScheduleRow] = relationship()
+    from_staff: Mapped[StaffRow] = relationship(foreign_keys=[from_staff_id])
+    to_staff: Mapped[StaffRow | None] = relationship(foreign_keys=[to_staff_id])

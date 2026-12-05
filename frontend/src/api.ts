@@ -1,6 +1,6 @@
 import type {
   Forecast, SavedSchedule, ScheduleRequest, ScheduleResult, ScheduleStatus, ScheduleSummary,
-  Shift, StaffIn, StaffOut, Store, Violation,
+  MyShifts, Shift, StaffIn, StaffOut, Store, Swap, SwapCandidate, Violation, Window,
 } from "./types";
 
 /** An API error, with rule violations when the server rejected a schedule. */
@@ -73,4 +73,25 @@ export const api = {
   updateSchedule: (id: number, data: { name?: string; shifts?: Shift[]; status?: ScheduleStatus }) =>
     call<SavedSchedule>(`/schedules/${id}`, json("PUT", data)),
   deleteSchedule: (id: number) => call<void>(`/schedules/${id}`, { method: "DELETE" }),
+
+  // Staff self-service
+  myShifts: (staffId: string) => call<MyShifts>(`/staff/${staffId}/shifts`),
+  setAvailability: (staffId: string, availability: Window[], preferred: Window[]) =>
+    call<StaffOut>(`/staff/${staffId}/availability`, json("PUT", { availability, preferred })),
+  swapCandidates: (staffId: string, s: Pick<Shift, "day" | "start" | "end">) =>
+    call<SwapCandidate[]>(`/staff/${staffId}/swap-candidates?day=${s.day}&start=${s.start}&end=${s.end}`),
+
+  // Swaps
+  swaps: (storeId: number, opts: { status?: string; staffId?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.status) q.set("status", opts.status);
+    if (opts.staffId) q.set("staff_id", opts.staffId);
+    return call<Swap[]>(`/stores/${storeId}/swaps${q.size ? `?${q}` : ""}`);
+  },
+  createSwap: (data: { from_staff_id: string; day: number; start: number; end: number; to_staff_id: string | null; note?: string }) =>
+    call<Swap>("/swaps", json("POST", data)),
+  takeSwap: (id: number, staffId: string) => call<Swap>(`/swaps/${id}/take`, json("POST", { staff_id: staffId })),
+  cancelSwap: (id: number, staffId: string) => call<Swap>(`/swaps/${id}/cancel`, json("POST", { staff_id: staffId })),
+  approveSwap: (id: number, note?: string) => call<Swap>(`/swaps/${id}/approve`, json("POST", { note: note ?? null })),
+  declineSwap: (id: number, note?: string) => call<Swap>(`/swaps/${id}/decline`, json("POST", { note: note ?? null })),
 };

@@ -13,12 +13,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from . import repo
+from . import repo, swaps
 from .db import get_session, migrate, session_scope
 from .evaluate import evaluate
 from .explain import explain
 from .fake_data import fake_request
-from .models import ScheduleRequest, ScheduleResult, Shift
+from .models import ScheduleRequest, ScheduleResult, Shift, Window
 from .pipeline import cached_forecast, stores as dataset_stores
 from .solver import build_schedule
 
@@ -44,6 +44,11 @@ DB = Depends(get_session)
 @app.exception_handler(repo.NotFound)
 async def _not_found(_: Request, exc: repo.NotFound):
     return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(swaps.Conflict)
+async def _conflict(_: Request, exc: swaps.Conflict):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 @app.exception_handler(repo.Invalid)
@@ -180,6 +185,62 @@ def update_schedule(schedule_id: int, data: repo.ScheduleUpdate, db: Session = D
 @app.delete("/api/schedules/{schedule_id}", status_code=204)
 def delete_schedule(schedule_id: int, db: Session = DB):
     repo.delete_schedule(db, schedule_id)
+
+
+# ---------- staff self-service & swaps ----------
+
+class AvailabilityIn(BaseModel):
+    availability: list[Window]
+    preferred: list[Window] = []
+
+
+@app.get("/api/staff/{staff_id}/shifts", response_model=swaps.MyShifts)
+def my_shifts(staff_id: str, db: Session = DB):
+    """This person's shifts in their store's latest published schedule."""
+    return swaps.my_shifts(db, staff_id)
+
+
+@app.put("/api/staff/{staff_id}/availability", response_model=repo.StaffOut)
+def set_availability(staff_id: str, data: AvailabilityIn, db: Session = DB):
+    return repo.set_availability(db, staff_id, data.availability, data.preferred)
+
+
+@app.get("/api/staff/{staff_id}/swap-candidates", response_model=list[swaps.Candidate])
+def swap_candidates(staff_id: str, day: int, start: int, end: int, db: Session = DB):
+    """Coworkers who could take this shift without breaking a hard rule."""
+    return swaps.candidates(db, staff_id, day, start, end)
+
+
+@app.get("/api/stores/{store_id}/swaps", response_model=list[swaps.SwapOut])
+def list_swaps(store_id: int, status: str | None = None, staff_id: str | None = None, db: Session = DB):
+    """Swap requests. `status` takes a comma-separated list; `staff_id` limits to
+    requests involving that person plus open offers they could take."""
+    return swaps.list_swaps(db, store_id, status, staff_id)
+
+
+@app.post("/api/swaps", response_model=swaps.SwapOut, status_code=201)
+def create_swap(data: swaps.SwapIn, db: Session = DB):
+    return swaps.create_swap(db, data)
+
+
+@app.post("/api/swaps/{swap_id}/take", response_model=swaps.SwapOut)
+def take_swap(swap_id: int, data: swaps.ActorIn, db: Session = DB):
+    return swaps.take_swap(db, swap_id, data.staff_id)
+
+
+@app.post("/api/swaps/{swap_id}/cancel", response_model=swaps.SwapOut)
+def cancel_swap(swap_id: int, data: swaps.ActorIn, db: Session = DB):
+    return swaps.cancel_swap(db, swap_id, data.staff_id)
+
+
+@app.post("/api/swaps/{swap_id}/approve", response_model=swaps.SwapOut)
+def approve_swap(swap_id: int, data: swaps.DecisionIn | None = None, db: Session = DB):
+    return swaps.approve_swap(db, swap_id, data.note if data else None)
+
+
+@app.post("/api/swaps/{swap_id}/decline", response_model=swaps.SwapOut)
+def decline_swap(swap_id: int, data: swaps.DecisionIn | None = None, db: Session = DB):
+    return swaps.decline_swap(db, swap_id, data.note if data else None)
 
 
 # Serve the built frontend (frontend/dist) at / when it exists, e.g. in Docker.

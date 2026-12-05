@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import SchedulePage from "./pages/SchedulePage";
+import StaffPage from "./pages/StaffPage";
 import TeamPage from "./pages/TeamPage";
 import type { Store } from "./types";
 
-type Route = "schedule" | "team";
+type Route = "schedule" | "team" | "me";
 const ROUTES: { id: Route; label: string }[] = [
   { id: "schedule", label: "Schedule" },
   { id: "team", label: "Team" },
+  { id: "me", label: "Staff view" },
 ];
 
 function readRoute(): Route {
@@ -77,6 +79,7 @@ export default function App() {
       {error && <p className="pill error">{error}</p>}
       {store && route === "schedule" && <SchedulePage key={store.id} store={store} />}
       {store && route === "team" && <TeamPage key={store.id} store={store} onChanged={refreshStores} />}
+      {store && route === "me" && <StaffPage key={store.id} store={store} />}
     </div>
   );
 }

@@ -29,3 +29,13 @@ export function fmtHour(h: number): string {
 
 export const money = (n: number) =>
   n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+
+/** "Mon 6/26" for a day of the week starting at weekStart. */
+export function dayLabel(weekStart: string, day: number): string {
+  const [y, m, d] = weekStart.split("-").map(Number);
+  const date = new Date(y, m - 1, d + day);
+  return `${DAYS[day]} ${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+export const shiftLabel = (s: { day: number; start: number; end: number }, weekStart?: string) =>
+  `${weekStart ? dayLabel(weekStart, s.day) : DAYS[s.day]} ${fmtHour(s.start)}–${fmtHour(s.end)}`;

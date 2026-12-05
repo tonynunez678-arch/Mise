@@ -4,6 +4,7 @@ import ScheduleCalendar from "../components/ScheduleCalendar";
 import CoverageGrid from "../components/CoverageGrid";
 import Sidebar from "../components/Sidebar";
 import ShiftPanel from "../components/ShiftPanel";
+import SwapInbox from "../components/SwapInbox";
 import { staffColors } from "../colors";
 import type {
   ScheduleRequest, ScheduleResult, ScheduleStatus, ScheduleSummary, Shift, Store,
@@ -258,6 +259,14 @@ export default function SchedulePage({ store }: { store: Store }) {
           {request && evaluation && <CoverageGrid request={request} coverage={evaluation.coverage} />}
         </section>
         <aside className="side-col">
+          <SwapInbox
+            store={store}
+            onApproved={(id) => {
+              refreshList();
+              if (saved?.id === id) openSaved(id).then(() => setNotice("Swap approved. The published schedule was updated."));
+              else setNotice("Swap approved. The published schedule was updated.");
+            }}
+          />
           {selected && request && (
             <ShiftPanel
               selected={selected}
