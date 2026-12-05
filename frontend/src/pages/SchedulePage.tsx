@@ -39,6 +39,7 @@ export default function SchedulePage({ store }: { store: Store }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [weather, setWeather] = useState(false);
 
   const colors = useMemo(() => staffColors(request?.staff ?? []), [request]);
 
@@ -65,7 +66,10 @@ export default function SchedulePage({ store }: { store: Store }) {
     setNotice(null);
     setSelected(null);
     await run("Forecasting demand and building the schedule…", async () => {
-      const [fc, req] = await Promise.all([api.forecast(store.id), api.request(store.id)]);
+      const [fc, req] = await Promise.all([
+        api.forecast(store.id, undefined, weather),
+        api.request(store.id, undefined, weather),
+      ]);
       const res = await api.schedule(req);
       setWeekStart(fc.week_start);
       setRequest(req);
@@ -75,19 +79,22 @@ export default function SchedulePage({ store }: { store: Store }) {
       setSaved(null);
       setName(`Week of ${fc.week_start}`);
     });
-  }, [run, store.id]);
+  }, [run, store.id, weather]);
 
+  // Load once per store. Changing the weather toggle applies on the next "Build new schedule",
+  // so it never throws away unsaved edits.
   useEffect(() => {
     refreshList();
     buildNew();
-  }, [refreshList, buildNew]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.id]);
 
   const openSaved = async (id: number) => {
     setNotice(null);
     setSelected(null);
     await run("Opening saved schedule…", async () => {
       const s = await api.savedSchedule(id);
-      const req = await api.request(store.id, s.week_start);
+      const req = await api.request(store.id, s.week_start, weather);
       const res = await api.evaluate(req, s.shifts);
       setWeekStart(s.week_start);
       setRequest(req);
@@ -180,6 +187,10 @@ export default function SchedulePage({ store }: { store: Store }) {
           <button type="button" onClick={undo} disabled={!edited || busy !== null}>
             Undo edits
           </button>
+          <label className="check" title="Add temperature and rain to the demand forecast. Applies when you build a new schedule.">
+            <input type="checkbox" checked={weather} onChange={(e) => setWeather(e.target.checked)} disabled={busy !== null} />
+            Weather-aware forecast
+          </label>
         </div>
         <div className="toolbar-group grow">
           <label className="inline">

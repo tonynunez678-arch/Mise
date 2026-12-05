@@ -6,6 +6,7 @@ from mise.forecast.backtest import rolling_backtest, summarize
 from mise.forecast.data import build_features, load_hourly
 from mise.forecast.model import orders_to_staff
 from mise.forecast.predict import forecast_week
+from mise.forecast.data import load_weather, weather_features
 from mise.forecast.weather import parse_open_meteo
 
 
@@ -67,3 +68,34 @@ def test_parse_open_meteo():
     df = parse_open_meteo(payload)
     assert list(df.columns) == ["timestamp", "temperature_2m", "precipitation"]
     assert df["precipitation"].iloc[1] == 0.4
+
+
+def test_weather_features():
+    w = pd.DataFrame({
+        "timestamp": pd.date_range("2023-01-01", periods=200, freq="h"),
+        "temperature_2m": [5.0] * 199 + [15.0],
+        "precipitation": [0.0] * 198 + [0.6, 0.1],
+    })
+    f = weather_features(w)
+    assert f["rain"].tolist()[-2:] == [1, 0]
+    assert f["temp_anomaly"].iloc[-1] > 9  # 10 degrees above a week of 5s
+    assert np.isnan(f["temp_anomaly"].iloc[0])  # not enough history yet
+
+
+def test_weather_data_covers_sales(hourly):
+    w = load_weather()
+    assert w is not None
+    assert w["timestamp"].min() <= hourly["timestamp"].min()
+    assert w["timestamp"].max() >= hourly["timestamp"].max() + pd.Timedelta(days=7)
+    assert not w.isna().any().any()
+
+
+def test_backtest_with_weather_adds_model(hourly):
+    feats = build_features(hourly, load_weather())
+    weekly, _ = rolling_backtest(feats, n_weeks=1, use_weather=True)
+    assert set(weekly["model"]) == {"same_as_last_week", "four_week_average", "lightgbm", "lightgbm_weather"}
+
+
+def test_forecast_week_with_weather(hourly):
+    fc = forecast_week("Astoria", history=hourly, use_weather=True)
+    assert np.array(fc.orders).shape == (7, fc.close_hour - fc.open_hour)

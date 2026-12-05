@@ -1,6 +1,6 @@
 # Staffing simulation
 
-_Generated 2026-12-03 by `python -m mise.simulate --weeks 8`_
+_Generated 2026-12-05 by `python -m mise.simulate --weeks 8`_
 
 **Question:** if a manager had scheduled each of the last 8 weeks at all 3 stores, how close
 would the schedule have come to the staff actually needed?
@@ -22,17 +22,17 @@ costs are illustrative; the comparison between strategies is the point.
 
 | strategy       |   understaff_hours |   overstaff_hours |   staff_hours |   labor_cost |   mismatch_hours |
 |:---------------|-------------------:|------------------:|--------------:|-------------:|-----------------:|
-| fixed_template |                803 |               523 |          3843 |        68426 |             1326 |
-| copy_last_week |                759 |               868 |          4244 |        75856 |             1627 |
-| mise_forecast  |                667 |               601 |          4058 |        72146 |             1268 |
+| fixed_template |                803 |               523 |          3844 |        69842 |             1326 |
+| copy_last_week |                766 |               875 |          4245 |        77504 |             1641 |
+| mise_forecast  |                665 |               599 |          4058 |        74014 |             1264 |
 
 ## Results
 
-- Overstaffing: Mise 601h vs fixed template 523h (14.9% more) and copy-last-week 868h (30.8% fewer)
-- Understaffing: Mise 667h vs fixed template 803h (16.9% fewer) and copy-last-week 759h (12.1% fewer)
-- Total mismatch (under + over): Mise 1268h vs fixed template 1326h (4.4% fewer) and copy-last-week 1627h (22.1% fewer)
-- Labor cost: Mise $72,146 vs fixed template $68,426 and copy-last-week $75,856
-- Solve time per weekly schedule: median 0.23s, max 0.64s (72 solves; statuses {'OPTIMAL': 72})
+- Overstaffing: Mise 599h vs fixed template 523h (14.5% more) and copy-last-week 875h (31.5% fewer)
+- Understaffing: Mise 665h vs fixed template 803h (17.2% fewer) and copy-last-week 766h (13.2% fewer)
+- Total mismatch (under + over): Mise 1264h vs fixed template 1326h (4.7% fewer) and copy-last-week 1641h (23.0% fewer)
+- Labor cost: Mise $74,014 vs fixed template $69,842 and copy-last-week $77,504
+- Solve time per weekly schedule: median 0.32s, max 1.55s (72 solves; statuses {'OPTIMAL': 72})
 
 ## Caveats
 

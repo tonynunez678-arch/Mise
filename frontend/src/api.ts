@@ -47,14 +47,19 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
-const weekQuery = (weekStart?: string) => (weekStart ? `?week_start=${weekStart}` : "");
+const forecastQuery = (weekStart?: string, weather = false) => {
+  const q = new URLSearchParams();
+  if (weekStart) q.set("week_start", weekStart);
+  if (weather) q.set("weather", "true");
+  return q.size ? `?${q}` : "";
+};
 
 export const api = {
   stores: () => call<Store[]>("/stores"),
-  forecast: (storeId: number, weekStart?: string) =>
-    call<Forecast>(`/stores/${storeId}/forecast${weekQuery(weekStart)}`),
-  request: (storeId: number, weekStart?: string) =>
-    call<ScheduleRequest>(`/stores/${storeId}/request${weekQuery(weekStart)}`),
+  forecast: (storeId: number, weekStart?: string, weather = false) =>
+    call<Forecast>(`/stores/${storeId}/forecast${forecastQuery(weekStart, weather)}`),
+  request: (storeId: number, weekStart?: string, weather = false) =>
+    call<ScheduleRequest>(`/stores/${storeId}/request${forecastQuery(weekStart, weather)}`),
   schedule: (req: ScheduleRequest) => call<ScheduleResult>("/schedule", json("POST", req)),
   evaluate: (request: ScheduleRequest, shifts: Shift[]) =>
     call<ScheduleResult>("/evaluate", json("POST", { request, shifts })),

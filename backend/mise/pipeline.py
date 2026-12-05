@@ -33,8 +33,9 @@ def stores() -> list[dict]:
 
 
 @lru_cache(maxsize=64)
-def cached_forecast(store: str, week_start: str | None, orders_per_staff: float, min_staff: int) -> WeekForecast:
-    return forecast_week(store, week_start, history(), orders_per_staff, min_staff)
+def cached_forecast(store: str, week_start: str | None, orders_per_staff: float, min_staff: int,
+                    use_weather: bool = False) -> WeekForecast:
+    return forecast_week(store, week_start, history(), orders_per_staff, min_staff, use_weather)
 
 
 def request_from_forecast(

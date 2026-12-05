@@ -17,6 +17,23 @@ from .data import build_features, load_hourly, load_weather
 REPORT = Path(__file__).resolve().parents[3] / "reports" / "forecast_backtest.md"
 
 
+def weather_signal(hourly, weather) -> str:
+    """How much do sales in this dataset react to rain? (independent of any model)"""
+    d = hourly.merge(weather, on="timestamp").sort_values(["store", "timestamp"])
+    d["last_week"] = d.groupby(["store", d["timestamp"].dt.day_of_week, d["timestamp"].dt.hour])["orders"].shift(1)
+    d = d[d["last_week"] > 0]
+    ratio = d["orders"] / d["last_week"]
+    rainy = ratio[d["precipitation"] >= 0.5].median()
+    dry = ratio[d["precipitation"] == 0].median()
+    daily = d.assign(day=d["timestamp"].dt.date).groupby(["store", "day"]).agg(
+        orders=("orders", "sum"), last_week=("last_week", "sum"), rain=("precipitation", "sum"))
+    corr = (daily["orders"] / daily["last_week"]).corr(daily["rain"])
+    return (f"In this dataset, rainy hours have a median {rainy / dry - 1:+.1%} change in orders vs. the same hour "
+            f"a week earlier, compared with dry hours, and daily rainfall barely correlates with daily orders "
+            f"(r = {corr:.2f}). There is little weather signal for a model to learn here; real cafes usually "
+            f"react more to rain and temperature.")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--weeks", type=int, default=8)
@@ -50,6 +67,29 @@ def main() -> None:
     print(f"\nLightGBM WAPE is {vs_last:.1%} lower than same-as-last-week "
           f"and {vs_avg:.1%} lower than the 4-week average.")
 
+    weather_md = ""
+    if args.weather:
+        lw = summary.loc["lightgbm_weather", "wape"]
+        change = (lgbm - lw) / lgbm
+        verdict = "lower" if change > 0 else "higher"
+        line = (f"Adding weather makes LightGBM's error {abs(change):.1%} {verdict} "
+                f"({lgbm:.1%} -> {lw:.1%} WAPE; daily {daily_wape['lightgbm']:.1%} -> {daily_wape['lightgbm_weather']:.1%}).")
+        print(line)
+        weather_md = f"""
+## Weather
+
+Features: temperature, precipitation, a rain flag (>= 0.5 mm/hour) and how far the temperature is from
+its trailing 7-day average. Source: Open-Meteo historical archive for New York City.
+
+**{line}**
+
+Why so small: {weather_signal(hourly, weather)}
+
+The backtest feeds the model the weather that actually happened, which is the same as a perfect weather
+forecast. That makes this a best case: in production the features would come from Open-Meteo's 7-day
+forecast, which is less accurate further out.
+"""
+
     if args.no_report:
         return
     stores = ", ".join(sorted(hourly["store"].unique()))
@@ -79,6 +119,7 @@ Staffing converts orders to people at 1 per {args.orders_per_staff:g} orders/hou
 **Result:** LightGBM's error is **{vs_last:.1%} lower** than same-as-last-week and **{vs_avg:.1%} lower**
 than a 4-week average.
 
+{weather_md}
 ## WAPE by week
 
 {weekly_lgbm.to_markdown()}

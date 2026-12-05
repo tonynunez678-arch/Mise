@@ -46,6 +46,7 @@ class LightGBMForecaster:
 
     def __init__(self, use_weather: bool = False, seed: int = 0, **params):
         self.use_weather = use_weather
+        self.name = "lightgbm_weather" if use_weather else "lightgbm"
         self.params = {
             "objective": "regression_l1",
             "learning_rate": 0.05,

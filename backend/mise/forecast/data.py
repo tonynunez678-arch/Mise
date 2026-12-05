@@ -28,7 +28,9 @@ FEATURES = [
     "lag_mean_rel",
     "hour_share",
 ]
-WEATHER_FEATURES = ["temperature_2m", "precipitation"]
+# Weather for the hour being forecast. In a backtest these are the observed values,
+# i.e. a perfect weather forecast; in production you'd feed Open-Meteo's 7-day forecast.
+WEATHER_FEATURES = ["temperature_2m", "precipitation", "rain", "temp_anomaly"]
 
 
 def load_hourly(path: Path = HOURLY_CSV) -> pd.DataFrame:
@@ -77,8 +79,20 @@ def build_features(df: pd.DataFrame, weather: pd.DataFrame | None = None) -> pd.
     df["hour_share"] = df[[f"lag_{w}w" for w in LAG_WEEKS]].mean(axis=1) / level
 
     if weather is not None:
-        df = df.merge(weather[["timestamp", *WEATHER_FEATURES]], on="timestamp", how="left")
+        df = df.merge(weather_features(weather), on="timestamp", how="left")
     return df
+
+
+def weather_features(weather: pd.DataFrame) -> pd.DataFrame:
+    """Raw hourly weather -> model features.
+
+    rain: at least 0.5 mm of precipitation that hour
+    temp_anomaly: temperature minus the trailing 7-day average (unusually warm/cold)
+    """
+    w = weather.sort_values("timestamp").reset_index(drop=True).copy()
+    w["rain"] = (w["precipitation"] >= 0.5).astype(int)
+    w["temp_anomaly"] = w["temperature_2m"] - w["temperature_2m"].rolling(168, min_periods=24).mean()
+    return w[["timestamp", *WEATHER_FEATURES]]
 
 
 def load_weather(path: Path = WEATHER_CSV) -> pd.DataFrame | None:

@@ -2,9 +2,11 @@
 
 **Everything in its place. Everyone on time.**
 
-Mise (pronounced "MEEZ", from *mise en place*) is a staff scheduling optimizer for cafes. It forecasts how busy each hour will be from past sales, then builds a weekly schedule that covers that demand while respecting staff availability, skills, labor rules and the budget. Managers can drag shifts around and see rule violations immediately.
+Mise (pronounced "MEEZ", from *mise en place*) is a staff scheduling optimizer for cafes. It forecasts how busy each hour will be from past sales, then builds a weekly schedule that covers that demand while respecting staff availability, skills, labor rules and the budget. Managers drag shifts around and see rule violations immediately, then save and publish the week. Staff check their shifts on their phone, update their availability, and swap shifts with coworkers who can legally take them.
 
 ![Mise week view: calendar of shifts, coverage vs. forecast grid, schedule summary and explanations](docs/screenshot.png)
+
+<img src="docs/screenshot-staff.png" alt="Staff view on a phone: my shifts, give-away buttons and open shifts" width="300">
 
 ## Results
 
@@ -17,18 +19,21 @@ Measured on real sales data: 148k orders from 3 NYC coffee shops, Jan–Jun 2023
 | Same as last week (baseline) | 52.2% |
 | 4-week average (baseline) | 43.7% |
 | **LightGBM (Mise)** | **37.8%**, i.e. **27.7% lower** than same-as-last-week and 13.5% lower than the 4-week average |
+| LightGBM + weather | 38.0% (no gain here; see below) |
+
+Adding weather (temperature, rain, unusually warm or cold days) **didn't improve hourly accuracy** on this dataset. It helped slightly per day (13.4% → 13.0% daily error). A direct check shows why: this sample data barely reacts to rain, with rainy hours only ~3.5% below the same hour the week before. Weather support stays in as an option, off by default.
 
 **Staffing** ([full report](reports/staffing_simulation.md)): for 24 store-weeks, the same solver, staff and rules built three schedules. Each was then scored against the staff actually needed.
 
 | Plans for | Short staff-hours | Extra staff-hours | Total mismatch |
 |---|---|---|---|
-| Copy last week | 759 | 868 | 1,627 |
+| Copy last week | 766 | 875 | 1,641 |
 | Fixed template (same every day) | 803 | 523 | 1,326 |
-| **Mise forecast** | **667** | 601 | **1,268** |
+| **Mise forecast** | **665** | 599 | **1,264** |
 
-- Compared with copying last week, Mise cut overstaffing by **31%**, understaffing by **12%** and total mismatch by **22%**.
-- Compared with a fixed template, Mise had **17% fewer short-staffed hours** for 5% more labor cost. The template is cheaper because it understaffs.
-- Every weekly schedule solved to a proven optimum, with a **median solve time of 0.23s** (72 of 72 optimal).
+- Compared with copying last week, Mise cut overstaffing by **31%**, understaffing by **13%** and total mismatch by **23%**.
+- Compared with a fixed template, Mise had **17% fewer short-staffed hours** for 6% more labor cost. The template is cheaper because it understaffs.
+- Every weekly schedule solved to a proven optimum, with a **median solve time of 0.32s** (72 of 72 optimal).
 
 Staff profiles are generated, so dollar amounts are illustrative. The comparison between strategies is the point.
 
@@ -44,7 +49,7 @@ sales history ──► LightGBM forecast ──► staff needed per hour ──
 - Features: hour, weekday, US holidays, store, and the same hour 1–4 weeks earlier.
 - The model predicts orders **relative to the store's recent level**. Tree models can't extrapolate a growing trend, and the shops grew ~2x from January to June.
 - Converts orders into staff needed, e.g. 1 person per 20 orders/hour.
-- Optional weather features from the Open-Meteo archive API (`python -m mise.forecast.weather`).
+- Optional weather features from Open-Meteo's NYC history (`data/weather_hourly.csv`): temperature, rain, and how far the temperature is from its 7-day average. The backtest uses the weather that actually happened (a best case); in production you'd use Open-Meteo's 7-day forecast.
 
 ### Schedule builder ([`backend/mise/solver.py`](backend/mise/solver.py))
 Google OR-Tools **CP-SAT**. Every possible shift (day × start × length) becomes a yes/no decision per person.
@@ -65,18 +70,30 @@ Google OR-Tools **CP-SAT**. Every possible shift (day × start × length) become
 ### Rule checker ([`backend/mise/evaluate.py`](backend/mise/evaluate.py))
 This checks any schedule against the rules, including the solver's output and hand edits. It reports cost, coverage, labor as a % of forecast sales, and every violation.
 
+### Saved data ([`backend/mise/orm.py`](backend/mise/orm.py), [`repo.py`](backend/mise/repo.py))
+Postgres via SQLAlchemy, with Alembic migrations (SQLite for quick local runs and tests).
+- **Staff:** create, edit and remove team members. Removing someone keeps their past shifts readable.
+- **Schedules:** save drafts and publish them. Publishing is refused if any hard rule is broken.
+- The test suite runs against both SQLite and a real Postgres in CI.
+
+### Shift swaps ([`backend/mise/swaps.py`](backend/mise/swaps.py))
+- Staff give a shift to a specific coworker, or offer it to anyone. Mise only suggests coworkers who can take it **without breaking a hard rule** (availability, hours, rest, barista coverage).
+- Coworkers can take open offers. The manager approves or declines. Approval re-checks every rule and updates the published schedule.
+- If the manager has changed that shift in the meantime, approval fails cleanly instead of applying to the wrong shift.
+
 ### Web app ([`frontend`](frontend))
-React + TypeScript + FullCalendar.
-- Drag or resize shifts. Each edit is re-checked by the API, and shifts that break a rule turn red.
-- Coverage grid of scheduled vs. needed staff for every hour.
-- Click a shift to **call in sick and re-solve**, or remove it. **Undo edits** returns to the solver's schedule.
+React + TypeScript + FullCalendar, with three tabs:
+- **Schedule (manager):** drag or resize shifts, and each edit is re-checked, with broken rules shown in red. Also: coverage grid, **call in sick and re-solve**, save/publish/open saved weeks, an optional weather-aware forecast, and the swap-request inbox.
+- **Team (manager):** add and edit staff, skills, wages, hour limits, and a click-and-drag weekly availability grid.
+- **Staff view (phone-friendly):** my shifts, give a shift away, take open shifts, track my requests, and edit my availability. It's in demo mode: you pick a name instead of logging in.
 
 ## Quick start
 
-**Docker (everything in one container):**
+**Docker (app + Postgres):**
 ```bash
 docker compose up --build        # http://localhost:8000
 ```
+The first start creates the database tables and loads the 3 stores with 12 generated staff each. Data persists between restarts (`docker compose down -v` wipes it).
 
 **Local development:**
 ```bash
@@ -84,7 +101,8 @@ docker compose up --build        # http://localhost:8000
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-uvicorn mise.api:app --reload    # http://localhost:8000/docs
+uvicorn mise.api:app --reload    # http://localhost:8000/docs (uses SQLite at backend/mise.db)
+# To use Postgres instead: DATABASE_URL=postgresql://user:pass@localhost:5432/mise
 
 # Web app (second terminal)
 cd frontend
@@ -96,20 +114,29 @@ npm run dev                      # http://localhost:5173 (proxies /api to :8000)
 ```bash
 cd backend
 python -m mise              # solve a generated cafe's week and print it
-python -m mise.forecast     # forecast backtest -> reports/forecast_backtest.md
+python -m mise.forecast --weather   # forecast backtest -> reports/forecast_backtest.md
 python -m mise.simulate     # staffing simulation -> reports/staffing_simulation.md (~30s)
-pytest                      # 22 tests
+pytest                      # 42 tests (set MISE_TEST_DATABASE_URL to run them on Postgres)
 ```
 
 ## API
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/stores` | Stores in the dataset with opening hours |
-| GET | `/api/forecast/{store}` | Hourly orders, sales and staff needed for a week (`?week_start=YYYY-MM-DD`, a Monday) |
-| GET | `/api/demo/request` | A ready-to-solve request: forecast demand for `?store=` plus generated staff |
+| GET | `/api/stores` | Stores with opening hours and team size |
+| GET | `/api/stores/{id}/forecast` | Hourly orders, sales and staff needed for a week (`?week_start=` a Monday, `?weather=true`) |
+| GET | `/api/stores/{id}/request` | A ready-to-solve request: the store's team plus forecast demand |
 | POST | `/api/schedule` | Build the best schedule (include `previous` to re-solve with minimal changes) |
 | POST | `/api/evaluate` | Check a hand-edited schedule: violations, cost, coverage |
+| GET, POST | `/api/stores/{id}/staff` | List or add team members |
+| GET, PUT, DELETE | `/api/staff/{id}` | View, edit or remove a team member |
+| GET, POST | `/api/stores/{id}/schedules`, `/api/schedules` | List or save schedules (draft or published) |
+| GET, PUT, DELETE | `/api/schedules/{id}` | Open, update/publish or delete a saved schedule |
+| GET | `/api/staff/{id}/shifts` | A person's shifts in the latest published schedule |
+| PUT | `/api/staff/{id}/availability` | A person updates their own availability |
+| GET | `/api/staff/{id}/swap-candidates` | Coworkers who could take a shift without breaking a rule |
+| GET, POST | `/api/stores/{id}/swaps`, `/api/swaps` | List or create swap requests |
+| POST | `/api/swaps/{id}/take` · `cancel` · `approve` · `decline` | Move a swap request along |
 
 Interactive docs are at `/docs` when the server is running.
 
@@ -123,10 +150,14 @@ backend/mise/
   forecast/         features, LightGBM + baselines, backtest, weekly forecast, weather
   pipeline.py       forecast -> solver request
   simulate.py       staffing simulation
+  db.py, orm.py     database connection and tables
+  migrations/       Alembic migrations
+  repo.py           stores, staff and saved schedules
+  swaps.py          staff self-service and shift swaps
   api.py            FastAPI app (also serves the built frontend)
-backend/tests/      rule checks, forecast leakage checks, re-solve, API
-frontend/src/       React app
-data/               hourly sales totals (from the Maven Analytics Coffee Shop Sales dataset)
+backend/tests/      rule checks, forecast leakage checks, re-solve, persistence, swaps, API
+frontend/src/       React app (pages/: Schedule, Team, Staff view)
+data/               hourly sales totals (Maven Analytics) and NYC weather (Open-Meteo)
 reports/            generated backtest and simulation reports
 scripts/            rebuild data/hourly_orders.csv from the raw transactions
 ```
@@ -138,14 +169,16 @@ scripts/            rebuild data/hourly_orders.csv from the raw transactions
 - [x] Sick-call re-solve with minimal changes
 - [x] React calendar with drag-and-drop and live rule checks
 - [x] Staffing simulation, Docker, CI
-- [ ] Weather features evaluated in the backtest (code is ready; needs Open-Meteo access)
-- [ ] Postgres persistence for staff, availability and saved schedules
-- [ ] Staff-facing availability and shift-swap requests
+- [x] Postgres persistence for staff, availability and saved schedules
+- [x] Staff view: my shifts, availability, rule-checked shift swaps with manager approval
+- [x] Weather features evaluated in the backtest (no gain on this dataset)
+- [ ] Demo GIF and live deployment
+- [ ] Logins (manager vs. staff roles)
 - [ ] "Kaizen loop": weekly retrain and forecast-vs-actual tracking
 - [ ] SMS notifications
 
 ## Tech
-Python · FastAPI · Pydantic · Google OR-Tools (CP-SAT) · LightGBM · pandas · pytest · React · TypeScript · FullCalendar · Vite · Docker · GitHub Actions
+Python · FastAPI · Pydantic · Google OR-Tools (CP-SAT) · LightGBM · pandas · PostgreSQL · SQLAlchemy · Alembic · pytest · React · TypeScript · FullCalendar · Vite · Docker Compose · GitHub Actions
 
 ## Data credit
-Sales data: *Coffee Shop Sales* sample dataset by Maven Analytics.
+Sales data: *Coffee Shop Sales* sample dataset by Maven Analytics. Weather: [Open-Meteo](https://open-meteo.com/) historical archive (CC BY 4.0).

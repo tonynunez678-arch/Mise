@@ -15,4 +15,6 @@ Columns: `store, timestamp, orders, items, revenue`. Hours inside a store's usua
 hours with no sales are filled with 0. A few hundred transactions in rarely-open hours
 (e.g. after 8pm) are dropped.
 
-`weather_hourly.csv` (optional, not committed): created by `python -m mise.forecast.weather`.
+`weather_hourly.csv`: hourly temperature (°C) and precipitation (mm) for New York City,
+Dec 2022 – Jul 2023, from the [Open-Meteo](https://open-meteo.com/) historical weather archive
+(CC BY 4.0). Re-download with `python -m mise.forecast.weather 2022-12-01 2023-07-16`.

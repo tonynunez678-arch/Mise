@@ -18,6 +18,7 @@ from .db import get_session, migrate, session_scope
 from .evaluate import evaluate
 from .explain import explain
 from .fake_data import fake_request
+from .forecast.data import load_weather
 from .models import ScheduleRequest, ScheduleResult, Shift, Window
 from .pipeline import cached_forecast, stores as dataset_stores
 from .solver import build_schedule
@@ -74,9 +75,11 @@ class EvaluateIn(BaseModel):
     shifts: list[Shift]
 
 
-def _forecast(store_name: str, week_start: date | None, orders_per_staff: float = 20):
+def _forecast(store_name: str, week_start: date | None, orders_per_staff: float = 20, weather: bool = False):
+    if weather and load_weather() is None:
+        raise HTTPException(status_code=400, detail="no weather data (data/weather_hourly.csv)")
     try:
-        return cached_forecast(store_name, week_start.isoformat() if week_start else None, orders_per_staff, 1)
+        return cached_forecast(store_name, week_start.isoformat() if week_start else None, orders_per_staff, 1, weather)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -94,18 +97,20 @@ def list_stores(db: Session = DB):
 
 
 @app.get("/api/stores/{store_id}/forecast", response_model=ForecastOut)
-def forecast(store_id: int, week_start: date | None = None, orders_per_staff: float = 20, db: Session = DB):
-    """Hourly orders, sales and staff needed for a Monday-Sunday week."""
+def forecast(store_id: int, week_start: date | None = None, orders_per_staff: float = 20, weather: bool = False,
+             db: Session = DB):
+    """Hourly orders, sales and staff needed for a Monday-Sunday week (`weather=true` adds weather features)."""
     store = repo.get_store(db, store_id)
-    fc = _forecast(store.name, week_start, orders_per_staff)
+    fc = _forecast(store.name, week_start, orders_per_staff, weather)
     return ForecastOut(**{**fc.__dict__, "week_start": fc.week_start.date().isoformat()})
 
 
 @app.get("/api/stores/{store_id}/request", response_model=ScheduleRequest)
-def store_request(store_id: int, week_start: date | None = None, orders_per_staff: float = 20, db: Session = DB):
+def store_request(store_id: int, week_start: date | None = None, orders_per_staff: float = 20, weather: bool = False,
+                  db: Session = DB):
     """A ready-to-solve request: this store's team plus forecast demand for the week."""
     store = repo.get_store(db, store_id)
-    fc = _forecast(store.name, week_start, orders_per_staff)
+    fc = _forecast(store.name, week_start, orders_per_staff, weather)
     return repo.schedule_request(
         db, store_id, demand=fc.staff_needed, forecast_orders=fc.orders, forecast_revenue=fc.revenue
     )

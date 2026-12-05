@@ -89,5 +89,13 @@ def test_api_forecast_schedule_and_evaluate(client, stores):
     assert any(v["rule"] == "opening_hours" for v in checked["violations"])
 
 
+def test_api_weather_forecast(client, stores):
+    sid = stores["Astoria"]["id"]
+    plain = client.get(f"/api/stores/{sid}/forecast").json()
+    wx = client.get(f"/api/stores/{sid}/forecast", params={"weather": True}).json()
+    assert wx["week_start"] == plain["week_start"]
+    assert wx["orders"] != plain["orders"]
+
+
 def test_api_unknown_store(client):
     assert client.get("/api/stores/9999/forecast").status_code == 404

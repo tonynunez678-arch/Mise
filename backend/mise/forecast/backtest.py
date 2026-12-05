@@ -51,7 +51,10 @@ def rolling_backtest(
         train = feats[feats["week"] < w]
         test = feats[feats["week"] == w]
         actual = test["orders"].to_numpy(dtype=float)
-        for model in (SameAsLastWeek(), FourWeekAverage(), LightGBMForecaster(use_weather=use_weather)):
+        models = [SameAsLastWeek(), FourWeekAverage(), LightGBMForecaster()]
+        if use_weather:
+            models.append(LightGBMForecaster(use_weather=True))
+        for model in models:
             p = model.fit(train).predict(test)
             s = score(actual, p, orders_per_staff, min_staff)
             rows.append({"week": w.date(), "model": model.name, **s.__dict__})
