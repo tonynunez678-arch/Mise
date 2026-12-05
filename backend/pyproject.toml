@@ -13,6 +13,9 @@ dependencies = [
     "lightgbm>=4.3",
     "holidays>=0.50",
     "tabulate>=0.9",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.13",
 ]
 
 [project.optional-dependencies]
@@ -23,7 +26,10 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["mise", "mise.forecast"]
+packages = ["mise", "mise.forecast", "mise.migrations", "mise.migrations.versions"]
+
+[tool.setuptools.package-data]
+"mise.migrations" = ["script.py.mako"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

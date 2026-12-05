@@ -1,4 +1,4 @@
-import type { Selected } from "../App";
+import type { Selected } from "../pages/SchedulePage";
 import type { ScheduleRequest } from "../types";
 import { DAYS, fmtHour } from "../time";
 

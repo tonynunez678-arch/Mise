@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import statistics
+import zlib
 from datetime import date
 from pathlib import Path
 
@@ -54,7 +55,7 @@ def simulate(n_weeks: int = 8, n_staff: int = 12, orders_per_staff: float = 20, 
     rows = []
     for store in sorted(hist["store"].unique()):
         o, c = store_hours(hist, store)
-        staff = fake_staff(n_staff, seed=hash(store) % 1000, open_hour=o, close_hour=c)
+        staff = fake_staff(n_staff, seed=zlib.crc32(store.encode()) % 1000, open_hour=o, close_hour=c)
         rules = Rules(open_hour=o, close_hour=c, solver_time_limit_s=10)
         for w in test_weeks:
             actual = _matrix(hist, store, w, o, c)

@@ -69,11 +69,36 @@ export interface ScheduleResult {
 }
 
 export interface Store {
+  id: number;
   name: string;
   open_hour: number;
   close_hour: number;
-  first_day: string;
-  last_day: string;
+  staff_count: number;
+}
+
+export interface StaffOut extends Staff {
+  store_id: number;
+  active: boolean;
+}
+
+export type StaffIn = Omit<Staff, "id">;
+
+export type ScheduleStatus = "draft" | "published";
+
+export interface ScheduleSummary {
+  id: number;
+  store_id: number;
+  week_start: string;
+  name: string;
+  status: ScheduleStatus;
+  labor_cost: number;
+  shift_count: number;
+  updated_at: string;
+}
+
+export interface SavedSchedule extends ScheduleSummary {
+  shifts: Shift[];
+  notes: string | null;
 }
 
 export interface Forecast {

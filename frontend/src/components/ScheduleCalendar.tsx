@@ -5,7 +5,7 @@ import type { EventChangeArg, EventClickArg, EventInput } from "@fullcalendar/co
 import { useMemo } from "react";
 import type { ScheduleRequest, Shift, Violation } from "../types";
 import { dayIndex, endHour, toIso } from "../time";
-import type { Selected } from "../App";
+import type { Selected } from "../pages/SchedulePage";
 
 interface Props {
   request: ScheduleRequest;

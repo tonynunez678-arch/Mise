@@ -8,6 +8,17 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: mise
+          POSTGRES_PASSWORD: mise
+          POSTGRES_DB: mise_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mise -d mise_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
     defaults:
       run:
         working-directory: backend
@@ -19,7 +30,12 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
-      - run: pytest -q
+      - name: Tests (SQLite)
+        run: pytest -q
+      - name: Tests (Postgres)
+        run: pytest -q
+        env:
+          MISE_TEST_DATABASE_URL: postgresql+psycopg://mise:mise@localhost:5432/mise_test
 
   frontend:
     runs-on: ubuntu-latest
@@ -41,10 +57,14 @@ jobs:
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t mise .
+      - name: Start app + Postgres
+        run: docker compose up -d --build --wait --wait-timeout 180
       - name: Smoke test
         run: |
-          docker run -d --name mise -p 8000:8000 mise
-          for i in $(seq 1 30); do curl -sf localhost:8000/api/health && break; sleep 1; done
+          curl -sf localhost:8000/api/health
           curl -sf localhost:8000/ | grep -q "<div id=\"root\">"
-          curl -sf localhost:8000/api/forecast/Astoria | grep -q staff_needed
+          curl -sf localhost:8000/api/stores | grep -q Astoria
+          curl -sf localhost:8000/api/stores/1/forecast | grep -q staff_needed
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs

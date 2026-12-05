@@ -1,6 +1,3 @@
-from fastapi.testclient import TestClient
-
-from mise.api import app
 from mise.fake_data import fake_request
 from mise.models import Availability, Rules, ScheduleRequest, Skill, Staff
 from mise.solver import build_schedule
@@ -66,23 +63,21 @@ def test_long_shift_has_unpaid_break():
     assert paid_hours(7, 11, rules) == 4.0
 
 
-def test_api_roundtrip():
-    client = TestClient(app)
+def test_api_roundtrip(client):
     req = client.get("/api/demo/request").json()
     res = client.post("/api/schedule", json=req)
     assert res.status_code == 200
     assert res.json()["status"] in ("OPTIMAL", "FEASIBLE")
 
 
-def test_api_forecast_schedule_and_evaluate():
-    client = TestClient(app)
-    stores = client.get("/api/stores").json()
-    assert {s["name"] for s in stores} == {"Astoria", "Hell's Kitchen", "Lower Manhattan"}
+def test_api_forecast_schedule_and_evaluate(client, stores):
+    assert set(stores) == {"Astoria", "Hell's Kitchen", "Lower Manhattan"}
+    astoria = stores["Astoria"]["id"]
 
-    fc = client.get("/api/forecast/Astoria").json()
+    fc = client.get(f"/api/stores/{astoria}/forecast").json()
     assert fc["week_start"] == "2023-06-26"
 
-    req = client.get("/api/demo/request", params={"store": "Astoria"}).json()
+    req = client.get(f"/api/stores/{astoria}/request").json()
     result = client.post("/api/schedule", json=req).json()
     assert result["status"] in ("OPTIMAL", "FEASIBLE")
     assert result["labor_pct_of_sales"] is not None
@@ -94,6 +89,5 @@ def test_api_forecast_schedule_and_evaluate():
     assert any(v["rule"] == "opening_hours" for v in checked["violations"])
 
 
-def test_api_unknown_store():
-    client = TestClient(app)
-    assert client.get("/api/forecast/Nowhere").status_code == 400
+def test_api_unknown_store(client):
+    assert client.get("/api/stores/9999/forecast").status_code == 404
